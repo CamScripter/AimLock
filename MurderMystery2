@@ -1,0 +1,242 @@
+-- made by cam
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Camera = workspace.CurrentCamera
+
+local lp = Players.LocalPlayer
+
+local data = {}
+local aimlock = false
+
+local cfg = {
+	murderer = {
+		fill = Color3.fromRGB(158, 0, 0),
+		outline = Color3.fromRGB(72, 0, 0),
+		text = "Murderer"
+	},
+
+	sheriff = {
+		fill = Color3.fromRGB(0, 58, 175),
+		outline = Color3.fromRGB(0, 18, 82),
+		text = "Sheriff"
+	},
+
+	innocent = {
+		fill = Color3.fromRGB(0, 155, 38),
+		outline = Color3.fromRGB(0, 65, 14),
+		text = nil
+	},
+}
+
+-- TOP GUI
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "AimlockUI"
+gui.ResetOnSpawn = false
+gui.Parent = lp:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame")
+frame.Parent = gui
+frame.Size = UDim2.new(0, 120, 0, 32)
+
+-- FIXED TOP POSITION
+frame.Position = UDim2.new(0.5, -60, 0, 2)
+
+frame.BackgroundColor3 = Color3.fromRGB(20,20,20)
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Draggable = true
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0,8)
+corner.Parent = frame
+
+local button = Instance.new("TextButton")
+button.Parent = frame
+button.Size = UDim2.new(1, -8, 1, -8)
+button.Position = UDim2.new(0,4,0,4)
+button.BackgroundColor3 = Color3.fromRGB(35,35,35)
+button.TextColor3 = Color3.new(1,1,1)
+button.Font = Enum.Font.GothamBold
+button.TextSize = 13
+button.Text = "Aimlock OFF"
+
+local bcorner = Instance.new("UICorner")
+bcorner.CornerRadius = UDim.new(0,6)
+bcorner.Parent = button
+
+button.MouseButton1Click:Connect(function()
+	aimlock = not aimlock
+
+	if aimlock then
+		button.Text = "Aimlock ON"
+		button.BackgroundColor3 = Color3.fromRGB(0,170,0)
+	else
+		button.Text = "Aimlock OFF"
+		button.BackgroundColor3 = Color3.fromRGB(35,35,35)
+	end
+end)
+
+local function role(p)
+	local c = p.Character
+	if not c then
+		return "innocent"
+	end
+
+	local bp = p:FindFirstChild("Backpack")
+
+	local function has(n)
+		return c:FindFirstChild(n)
+			or (bp and bp:FindFirstChild(n))
+	end
+
+	if has("Knife") then
+		return "murderer"
+	end
+
+	if has("Gun") then
+		return "sheriff"
+	end
+
+	return "innocent"
+end
+
+local function getMurderer()
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p ~= lp and role(p) == "murderer" then
+			return p
+		end
+	end
+end
+
+local function build(p)
+	if data[p] then
+		return
+	end
+
+	local hl = Instance.new("Highlight")
+	hl.FillTransparency = 0.52
+	hl.OutlineTransparency = 0
+	hl.Enabled = false
+
+	local bb = Instance.new("BillboardGui")
+	bb.AlwaysOnTop = true
+	bb.Size = UDim2.new(0, 90, 0, 22)
+	bb.StudsOffset = Vector3.new(0, 0, 0)
+	bb.LightInfluence = 0
+
+	local lb = Instance.new("TextLabel")
+	lb.Parent = bb
+	lb.BackgroundTransparency = 1
+	lb.Size = UDim2.new(1, 0, 1, 0)
+	lb.Font = Enum.Font.GothamBold
+	lb.TextSize = 13
+	lb.TextStrokeTransparency = 0.2
+	lb.TextStrokeColor3 = Color3.new(0,0,0)
+	lb.Text = ""
+
+	data[p] = {
+		hl = hl,
+		bb = bb,
+		lb = lb
+	}
+end
+
+local function teardown(p)
+	local d = data[p]
+
+	if not d then
+		return
+	end
+
+	d.hl:Destroy()
+	d.bb:Destroy()
+
+	data[p] = nil
+end
+
+local function tick(p)
+	if p == lp then
+		return
+	end
+
+	local d = data[p]
+
+	if not d then
+		return
+	end
+
+	local c = p.Character
+
+	local torso = c and (
+		c:FindFirstChild("UpperTorso")
+		or c:FindFirstChild("Torso")
+	)
+
+	if not torso then
+		d.hl.Enabled = false
+		d.bb.Parent = nil
+		return
+	end
+
+	if d.hl.Parent ~= c then
+		d.hl.Parent = c
+	end
+
+	if d.bb.Parent ~= torso then
+		d.bb.Parent = torso
+	end
+
+	local r = role(p)
+	local k = cfg[r]
+
+	d.hl.FillColor = k.fill
+	d.hl.OutlineColor = k.outline
+	d.hl.Enabled = true
+
+	d.lb.Text = k.text or ""
+	d.lb.TextColor3 = k.fill
+end
+
+for _, p in ipairs(Players:GetPlayers()) do
+	if p ~= lp then
+		build(p)
+	end
+end
+
+Players.PlayerAdded:Connect(build)
+Players.PlayerRemoving:Connect(teardown)
+
+RunService.RenderStepped:Connect(function()
+
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p ~= lp then
+
+			if not data[p] then
+				build(p)
+			end
+
+			tick(p)
+		end
+	end
+
+	-- AIMLOCK
+
+	if aimlock and UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
+
+		local target = getMurderer()
+
+		if target
+			and target.Character
+			and target.Character:FindFirstChild("HumanoidRootPart") then
+
+			local hrp = target.Character.HumanoidRootPart
+
+			Camera.CFrame = CFrame.new(
+				Camera.CFrame.Position,
+				hrp.Position
+			)
+		end
+	end
+end)
